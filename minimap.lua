@@ -139,19 +139,19 @@ function RSTATS:InitializeMinimapIcon()
             GameTooltip:AddLine(string.format("|cff%s%s|r", COLOR_HEX, "Honor and Conquest Tracking"))
             GameTooltip:AddDoubleLine(
                 honorIcon .. string.format("|cff%s%s|r", COLOR_HEX, "Honor"),
-                string.format("%d / %s / %d", currency.honorCurrent, currency.honorCap, currency.honorSeason),
+                currency.honorText,
                 1, 1, 1,
                 1, 1, 1
             )
             GameTooltip:AddDoubleLine(
                 conquestIcon .. string.format("|cff%s%s|r", COLOR_HEX, "Conquest"),
-                string.format("%d / %s / %d", currency.conquestCurrent, currency.conquestCap, currency.conquestSeason),
+                currency.conquestText,
                 1, 1, 1,
                 1, 1, 1
             )
             GameTooltip:AddDoubleLine(
                 " ",
-                "Current / Cap / Total",
+                RSTATS.CurrencyTracker.totalsLabel,
                 1, 1, 1,
                 0.7, 0.7, 0.7
             )

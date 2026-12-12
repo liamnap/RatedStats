@@ -67,8 +67,11 @@ end
 
 local function FormatCap(info)
     if not info or info.maxQuantity == nil then return "-" end
-    return info.maxQuantity > 0 and tostring(info.maxQuantity) or "∞"
+    if info.maxQuantity > 0 then return tostring(info.maxQuantity), info.maxQuantity end
+    return "∞"
 end
+
+CurrencyTracker.totalsLabel = "Current / Cap / Total"
 
 function CurrencyTracker:GetCurrencySummary()
     local honorInfo = C_CurrencyInfo.GetCurrencyInfo(HONOR_CURRENCY_ID)
@@ -79,13 +82,19 @@ function CurrencyTracker:GetCurrencySummary()
     local conquestCurrent = conquestInfo and (tonumber(conquestInfo.quantity) or 0) or 0
     local conquestSeason = conquestInfo and (tonumber(conquestInfo.totalEarned) or 0) or 0
     local conquestIconFileID = conquestInfo and conquestInfo.iconFileID or nil
+    local honorCap, honorMax = FormatCap(honorInfo)
+    local conquestCap, conquestMax = FormatCap(conquestInfo)
     return {
+        honorText = string.format("%d / %s / %d", honorCurrent, honorCap, honorSeason),
+        conquestText = string.format("%d / %s / %d", conquestCurrent, conquestCap, conquestSeason),
         honorCurrent = honorCurrent,
-        honorCap = FormatCap(honorInfo),
+        honorCap = honorCap,
+        honorMax = honorMax,
         honorSeason = honorSeason,
         honorIconFileID = honorIconFileID,
         conquestCurrent = conquestCurrent,
-        conquestCap = FormatCap(conquestInfo),
+        conquestCap = conquestCap,
+        conquestMax = conquestMax,
         conquestSeason = conquestSeason,
         conquestIconFileID = conquestIconFileID,
     }
@@ -129,32 +138,11 @@ local function IsCurrencyCapped(info)
     return false
 end
 
-local function FormatTriple(currentValue, weeklyValue, seasonValue)
-    return string.format("%d / %d / %d", currentValue or 0, weeklyValue or 0, seasonValue or 0)
-end
-
-local function GetBarMax(info)
-    if not info then
-        return 1
-    end
-
-    if info.maxQuantity and info.maxQuantity > 0 then
-        return info.maxQuantity
-    end
-
-    if info.maxWeeklyQuantity and info.maxWeeklyQuantity > 0 then
-        return info.maxWeeklyQuantity
-    end
-
-    if info.totalEarned and info.totalEarned > 0 then
-        return info.totalEarned
-    end
-
-    if info.quantity and info.quantity > 0 then
-        return info.quantity
-    end
-
-    return 1
+local function UpdateBar(bar, current, maximum, total, text)
+    local limit = maximum or (total > 0 and total or math.max(1, current))
+    bar:SetMinMaxValues(0, limit)
+    bar:SetValue(math.min(current, limit))
+    bar.text:SetText(text)
 end
 
 local function SetStatusBarMask(statusBar, atlas, point, x, y)
@@ -201,34 +189,17 @@ function CurrencyTracker:Refresh()
         return
     end
 
-    local honor = GetCurrencyData(HONOR_CURRENCY_ID)
-    local conquest = GetCurrencyData(CONQUEST_CURRENCY_ID)
-
+    local currency = self:GetCurrencySummary()
     if self.frame.portrait then
         SetPortraitTexture(self.frame.portrait, "player")
     end
 
-    if honor then
-        local honorMax = GetBarMax(honor)
-        self.frame.honorBar:SetMinMaxValues(0, honorMax)
-        self.frame.honorBar:SetValue(math.min(honor.quantity, honorMax))
-        self.frame.honorBar.text:SetText(FormatTriple(honor.quantity, honor.quantityEarnedThisWeek, honor.totalEarned))
-    else
-        self.frame.honorBar:SetMinMaxValues(0, 1)
-        self.frame.honorBar:SetValue(0)
-        self.frame.honorBar.text:SetText("0 / 0 / 0")
-    end
-
-    if conquest then
-        local conquestMax = GetBarMax(conquest)
-        self.frame.conquestBar:SetMinMaxValues(0, conquestMax)
-        self.frame.conquestBar:SetValue(math.min(conquest.quantity, conquestMax))
-        self.frame.conquestBar.text:SetText(FormatTriple(conquest.quantity, conquest.quantityEarnedThisWeek, conquest.totalEarned))
-    else
-        self.frame.conquestBar:SetMinMaxValues(0, 1)
-        self.frame.conquestBar:SetValue(0)
-        self.frame.conquestBar.text:SetText("0 / 0 / 0")
-    end
+    UpdateBar(self.frame.honorBar, currency.honorCurrent, currency.honorMax,
+        currency.honorSeason, currency.honorText)
+    -- Blizzard measures capped Conquest progress against cumulative earnings.
+    local progress = currency.conquestMax and currency.conquestSeason or currency.conquestCurrent
+    UpdateBar(self.frame.conquestBar, progress, currency.conquestMax,
+        currency.conquestSeason, currency.conquestText)
 end
 
 function CurrencyTracker:Create(parent)
@@ -275,7 +246,7 @@ function CurrencyTracker:Create(parent)
     f.totalsLabel:SetWidth(93)
     f.totalsLabel:SetJustifyH("CENTER")
     f.totalsLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 62, -7)
-    f.totalsLabel:SetText("Current / Week / Season")
+    f.totalsLabel:SetText(self.totalsLabel)
 
     f.honorBar = CreateTrackedBar(f, 95, 15, "TOPLEFT", f, "TOPLEFT", 62, -30, 0.85, 0.18, 0.18)
     SetStatusBarMask(f.honorBar, "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health-Mask", "TOPLEFT", -1, 3)
