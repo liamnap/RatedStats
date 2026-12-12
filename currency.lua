@@ -6,6 +6,11 @@ local CurrencyTracker = RSTATS.CurrencyTracker
 local HONOR_CURRENCY_ID = 1792
 local CONQUEST_CURRENCY_ID = 1602
 
+-- Some clients omit Enum.CurrencySource. Use the documented event IDs there.
+local currencySource = Enum and Enum.CurrencySource
+local ACCOUNT_TRANSFER = (currencySource and currencySource.AccountTransfer) or 65
+local ITEM_REFUND = (currencySource and currencySource.ItemRefund) or 2
+
 local function GetPlayerKey()
     return UnitName("player") .. "-" .. GetRealmName()
 end
@@ -53,7 +58,7 @@ end
 local function RecordHonorGain(quantity, change, source)
     local record = GetHonorSeason(quantity, change)
     if not change or change <= 0 then return end
-    if source == Enum.CurrencySource.AccountTransfer or source == Enum.CurrencySource.ItemRefund then
+    if source == ACCOUNT_TRANSFER or source == ITEM_REFUND then
         return
     end
 
