@@ -1,15 +1,30 @@
 local _, RSTATS = ...
-local playerName = UnitName("player") .. "-" .. GetRealmName()
 local eventFrame = CreateFrame("Frame")
 local COLOR_HEX = "b69e86"
 
 eventFrame:RegisterEvent("ADDON_LOADED")
 
-local function PlayerKey()
-    local name, realm = UnitFullName("player")
-    name = name or UnitName("player") or "player"
-    realm = realm or GetRealmName() or "Unknown"
-    return name .. "-" .. realm
+local function MinimapSettings()
+    -- Match LoadData even when UnitFullName returns an empty realm during login.
+    local name, realm = UnitName("player"), GetRealmName()
+    if not name or name == "" or not realm or realm == "" then return end
+
+    local key = name .. "-" .. realm
+    local db = RSTATS.Database
+    db[key] = db[key] or {}
+    local char = db[key]
+    char.modules = char.modules or {}
+    if not char.minimap then
+        -- Older versions could store the button under a normalized realm name.
+        local oldRealm = GetNormalizedRealmName()
+        local old = oldRealm and oldRealm ~= "" and db[name .. "-" .. oldRealm]
+        local previous = old and old.minimap
+        char.minimap = {
+            hide = previous and previous.hide or false,
+            minimapPos = previous and previous.minimapPos or 220,
+        }
+    end
+    return char.minimap
 end
 
 local function PlaceOnMinimap(btn, angle)
@@ -22,14 +37,14 @@ local function PlaceOnMinimap(btn, angle)
 end
 
 function RSTATS:InitializeMinimapIcon()
+    local mm = MinimapSettings()
+    if not mm then return end
     if RSTATS.MinimapButton then
-        local key = PlayerKey()
-        local mm = RSTATS.Database[key] and RSTATS.Database[key].minimap
-        if mm and mm.hide then
+        if mm.hide then
             RSTATS.MinimapButton:Hide()
         else
             RSTATS.MinimapButton:Show()
-            PlaceOnMinimap(RSTATS.MinimapButton, mm and mm.minimapPos)
+            PlaceOnMinimap(RSTATS.MinimapButton, mm.minimapPos)
         end
         return
     end
@@ -149,70 +164,52 @@ function RSTATS:InitializeMinimapIcon()
         GameTooltip:Hide()
     end)
 
+    local function UpdatePosition(s)
+        local settings = MinimapSettings()
+        if not settings then return end
+        local mx, my = Minimap:GetCenter()
+        if not mx or not my then return end
+
+        local cx, cy = GetCursorPosition()
+        local scale = UIParent:GetEffectiveScale()
+        cx, cy = cx / scale, cy / scale
+
+        local dx, dy = (cx - mx), (cy - my)
+        local ang = math.deg(math.atan2(dy, dx))
+        if ang < 0 then ang = ang + 360 end
+
+        settings.minimapPos = ang
+        PlaceOnMinimap(s, ang)
+    end
+
     btn:SetScript("OnDragStart", function(self)
-        self:SetScript("OnUpdate", function(s)
-            local key = PlayerKey()
-            local mm = RSTATS.Database[key] and RSTATS.Database[key].minimap
-            if not mm then return end
-
-            local mx, my = Minimap:GetCenter()
-            if not mx or not my then return end
-
-            local cx, cy = GetCursorPosition()
-            local scale = UIParent:GetEffectiveScale()
-            cx, cy = cx / scale, cy / scale
-
-            local dx, dy = (cx - mx), (cy - my)
-            local ang = math.deg(math.atan2(dy, dx))
-            if ang < 0 then ang = ang + 360 end
-
-            mm.minimapPos = ang
-            PlaceOnMinimap(s, ang)
-        end)
+        self:SetScript("OnUpdate", UpdatePosition)
     end)
 
     btn:SetScript("OnDragStop", function(self)
         self:SetScript("OnUpdate", nil)
+        UpdatePosition(self)
     end)
 
     RSTATS.MinimapButton = btn
 
-    local key = PlayerKey()
-    local mm = RSTATS.Database[key] and RSTATS.Database[key].minimap
-    if mm and mm.hide then
+    if mm.hide then
         btn:Hide()
     else
         btn:Show()
-        PlaceOnMinimap(btn, mm and mm.minimapPos)
+        PlaceOnMinimap(btn, mm.minimapPos)
     end
 end
 
 eventFrame:SetScript("OnEvent", function(self, event, addonName)
-    if event == "ADDON_LOADED" and addonName ~= "RatedStats" then return end
-    if event == "PLAYER_LOGIN" then
-        if RSTATS and RSTATS.InitializeMinimapIcon then
-            RSTATS:InitializeMinimapIcon()
-        end
-        return
+    if event == "ADDON_LOADED" then
+        if addonName ~= "RatedStats" then return end
+        RSTATS_Database = RSTATS_Database or {}
+        RSTATS.Database = RSTATS_Database
+        self:UnregisterEvent("ADDON_LOADED")
+        self:RegisterEvent("PLAYER_LOGIN")
+    else
+        self:UnregisterEvent("PLAYER_LOGIN")
     end
-    
-    -- Proper Initialization: After saved variables loaded
-    RSTATS_Database = RSTATS_Database or {}
-    RSTATS.Database = RSTATS_Database
-    
-    local playerName = PlayerKey()
-    RSTATS.Database[playerName] = RSTATS.Database[playerName] or {}
-    RSTATS.Database[playerName].minimap = RSTATS.Database[playerName].minimap or {
-        hide = false,
-        minimapPos = 220
-    }
-	
-	local charDB = RSTATS.Database[playerName]
-	-- Create a settings table for Achievements tracking
-	charDB.modules = charDB.modules or {}
-
-    -- Only initialize after database is ready!
     RSTATS:InitializeMinimapIcon()
-    
-    eventFrame:UnregisterEvent("ADDON_LOADED") -- prevent further event firing
 end)
