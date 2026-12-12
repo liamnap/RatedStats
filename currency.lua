@@ -17,26 +17,46 @@ local function GetPlayerDB()
     return RSTATS.Database[key]
 end
 
-local function GetHonorSeason()
+local function GetHonorSeason(quantity, change)
     local db = GetPlayerDB()
     local season = GetCurrentArenaSeason()
     local record = db.seasonHonor
 
     -- Zero indicates off-season. Keep the last season until a new one begins.
-    if not record or (season and season > 0 and season ~= record.id) then
+    if not record then
         record = { id = season or 0, earned = 0 }
         db.seasonHonor = record
+    elseif season and season > 0 and season ~= record.id then
+        record = { id = season, earned = 0, initialized = true }
+        db.seasonHonor = record
+    end
+
+    -- Seed new characters and untracked v3.356 totals once, even if the balance is zero.
+    if not record.initialized then
+        if record.earned > 0 then
+            record.initialized = true
+        else
+            if quantity == nil then
+                local info = C_CurrencyInfo.GetCurrencyInfo(HONOR_CURRENCY_ID)
+                quantity = info and info.quantity
+            end
+            if quantity ~= nil then
+                -- The event balance already includes this transaction.
+                record.earned = math.max(0, quantity - (change or 0))
+                record.initialized = true
+            end
+        end
     end
     return record
 end
 
-local function RecordHonorGain(change, source)
+local function RecordHonorGain(quantity, change, source)
+    local record = GetHonorSeason(quantity, change)
     if not change or change <= 0 then return end
     if source == Enum.CurrencySource.AccountTransfer or source == Enum.CurrencySource.ItemRefund then
         return
     end
 
-    local record = GetHonorSeason()
     record.earned = record.earned + change
 end
 
@@ -49,7 +69,7 @@ function CurrencyTracker:GetCurrencySummary()
     local honorInfo = C_CurrencyInfo.GetCurrencyInfo(HONOR_CURRENCY_ID)
     local conquestInfo = C_CurrencyInfo.GetCurrencyInfo(CONQUEST_CURRENCY_ID)
     local honorCurrent = honorInfo and (tonumber(honorInfo.quantity) or 0) or 0
-    local honorSeason = GetHonorSeason().earned
+    local honorSeason = GetHonorSeason(honorInfo and honorInfo.quantity).earned
     local honorIconFileID = honorInfo and honorInfo.iconFileID or nil
     local conquestCurrent = conquestInfo and (tonumber(conquestInfo.quantity) or 0) or 0
     local conquestSeason = conquestInfo and (tonumber(conquestInfo.totalEarned) or 0) or 0
@@ -312,7 +332,7 @@ do
 
         if event == "CURRENCY_DISPLAY_UPDATE" then
             if currencyID == HONOR_CURRENCY_ID and IsLoggedIn() then
-                RecordHonorGain(change, source)
+                RecordHonorGain(quantity, change, source)
             end
             if not currencyID or currencyID == HONOR_CURRENCY_ID or currencyID == CONQUEST_CURRENCY_ID then
                 CurrencyTracker:Refresh()
