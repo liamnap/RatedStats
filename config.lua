@@ -5168,7 +5168,12 @@ function CreateNestedTable(parent, playerStats, friendlyFaction, isInitial, isMi
 
     local function FormatCRMMRChange(p)
         local crTxt = FormatSignedNumber(p and p.ratingChange)
-        local mmrTxt = FormatSignedNumber(p and p.mmrChange)
+        local change = p and p.mmrChange
+        if isSoloRBG and p then
+            -- Blitz can report zero mmrChange even when personal MMR moved.
+            change = GetShuffleMMRChange(p)
+        end
+        local mmrTxt = FormatSignedNumber(change)
 
         if mmrTxt ~= "-" then
             return crTxt .. " / " .. mmrTxt
