@@ -77,7 +77,8 @@
 			"StaticPopup_Show",
 			"LOCALIZED_CLASS_NAMES_MALE",
 			"LOCALIZED_CLASS_NAMES_FEMALE",
-			"Clamp"
+			"Clamp",
+			"RAID_CLASS_COLORS"
 		],
 		"Lua.type.weakUnionCheck": true
 	}
